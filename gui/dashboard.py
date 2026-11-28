@@ -95,7 +95,6 @@ class Dashboard:
 
         canvas.configure(yscrollcommand=scrollbar.set)
 
-        # Frame que contendrá todos los elementos
         contenedor_scroll = tk.Frame(canvas, bg=BG_COLOR)
 
         ventana_canvas = canvas.create_window(
@@ -104,13 +103,11 @@ class Dashboard:
             anchor="nw"
         )
 
-        # Actualizar el área desplazable
         def actualizar_scroll(event):
             canvas.configure(scrollregion=canvas.bbox("all"))
 
         contenedor_scroll.bind("<Configure>", actualizar_scroll)
 
-        # Adaptar el contenido al ancho del Canvas
         def ajustar_ancho(event):
             canvas.itemconfigure(
                 ventana_canvas,
@@ -131,7 +128,7 @@ class Dashboard:
         canvas.bind_all("<MouseWheel>", mover_rueda)
 
         # =====================================
-        # CONTENIDO ORIGINAL DEL DASHBOARD
+        # CONTENIDO DEL DASHBOARD
         # =====================================
 
         content = tk.Frame(
@@ -168,6 +165,11 @@ class Dashboard:
             texto = (
                 "Seleccione una opción de gestión para "
                 "continuar en el sistema."
+            )
+        elif self.rol_actual == "medico":
+            texto = (
+                "Consulte su calendario de citas agendadas y "
+                "registre las consultas de sus pacientes."
             )
         else:
             texto = (
@@ -242,7 +244,6 @@ class Dashboard:
                 command=lambda: self.mostrar_consultas_empleado()
             ).pack(pady=8)
 
-            # Tarjeta de médicos
             card_med = tk.Frame(
                 grid_cards,
                 bg=CARD_BG,
@@ -291,7 +292,7 @@ class Dashboard:
             ).pack(pady=8)
 
         # =====================================
-        # PANEL DE EMPLEADOS
+        # PANEL DE PACIENTES
         # =====================================
 
         card_pac = tk.Frame(
@@ -302,7 +303,6 @@ class Dashboard:
             highlightbackground=BORDER_COLOR,
             highlightthickness=1
         )
-
         card_pac.pack(
             side="left",
             padx=(0, 30),
@@ -318,17 +318,18 @@ class Dashboard:
             fg=PRIMARY_COLOR
         ).pack(anchor="w", pady=(5, 15))
 
-        tk.Button(
-            card_pac,
-            text="➕ Registrar Paciente",
-            font=("Segoe UI", 11),
-            bg=PRIMARY_COLOR,
-            fg="white",
-            relief="flat",
-            width=24,
-            cursor="hand2",
-            command=lambda: self.mostrar_formulario_paciente()
-        ).pack(pady=8)
+        if self.rol_actual != "medico":
+            tk.Button(
+                card_pac,
+                text="➕ Registrar Paciente",
+                font=("Segoe UI", 11),
+                bg=PRIMARY_COLOR,
+                fg="white",
+                relief="flat",
+                width=24,
+                cursor="hand2",
+                command=lambda: self.mostrar_formulario_paciente()
+            ).pack(pady=8)
 
         tk.Button(
             card_pac,
@@ -363,7 +364,6 @@ class Dashboard:
             highlightbackground=BORDER_COLOR,
             highlightthickness=1
         )
-
         card_citas.pack(
             side="left",
             padx=(0, 30),
@@ -379,29 +379,42 @@ class Dashboard:
             fg=PRIMARY_COLOR
         ).pack(anchor="w", pady=(5, 15))
 
-        tk.Button(
-            card_citas,
-            text="➕ Registrar Cita",
-            font=("Segoe UI", 11),
-            bg=PRIMARY_COLOR,
-            fg="white",
-            relief="flat",
-            width=24,
-            cursor="hand2",
-            command=lambda: self.mostrar_formulario_cita()
-        ).pack(pady=8)
+        if self.rol_actual == "medico":
+            tk.Button(
+                card_citas,
+                text="📅 Ver Citas Agendadas",
+                font=("Segoe UI", 11),
+                bg=PRIMARY_COLOR,
+                fg="white",
+                relief="flat",
+                width=24,
+                cursor="hand2",
+                command=lambda: self.mostrar_citas_y_consulta()
+            ).pack(pady=8)
+        else:
+            tk.Button(
+                card_citas,
+                text="➕ Registrar Cita",
+                font=("Segoe UI", 11),
+                bg=PRIMARY_COLOR,
+                fg="white",
+                relief="flat",
+                width=24,
+                cursor="hand2",
+                command=lambda: self.mostrar_formulario_cita()
+            ).pack(pady=8)
 
-        tk.Button(
-            card_citas,
-            text="📋 Consultar Citas",
-            font=("Segoe UI", 11),
-            bg="#475569",
-            fg="white",
-            relief="flat",
-            width=24,
-            cursor="hand2",
-            command=lambda: self.mostrar_consultas_cita()
-        ).pack(pady=8)
+            tk.Button(
+                card_citas,
+                text="📋 Consultar Citas",
+                font=("Segoe UI", 11),
+                bg="#475569",
+                fg="white",
+                relief="flat",
+                width=24,
+                cursor="hand2",
+                command=lambda: self.mostrar_consultas_cita()
+            ).pack(pady=8)
 
         card_meds = tk.Frame(
             fila_secundaria,
@@ -411,7 +424,6 @@ class Dashboard:
             highlightbackground=BORDER_COLOR,
             highlightthickness=1
         )
-
         card_meds.pack(
             side="left",
             padx=(0, 30),
@@ -427,17 +439,18 @@ class Dashboard:
             fg=PRIMARY_COLOR
         ).pack(anchor="w", pady=(5, 15))
 
-        tk.Button(
-            card_meds,
-            text="➕ Registrar Medicamento",
-            font=("Segoe UI", 11),
-            bg=PRIMARY_COLOR,
-            fg="white",
-            relief="flat",
-            width=24,
-            cursor="hand2",
-            command=lambda: self.mostrar_formulario_medicamento()
-        ).pack(pady=8)
+        if self.rol_actual != "medico":
+            tk.Button(
+                card_meds,
+                text="➕ Registrar Medicamento",
+                font=("Segoe UI", 11),
+                bg=PRIMARY_COLOR,
+                fg="white",
+                relief="flat",
+                width=24,
+                cursor="hand2",
+                command=lambda: self.mostrar_formulario_medicamento()
+            ).pack(pady=8)
 
         tk.Button(
             card_meds,

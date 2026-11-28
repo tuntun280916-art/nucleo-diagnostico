@@ -5,6 +5,7 @@ from PIL import Image, ImageTk
 from gui.estilos import BG_COLOR
 from gui.login import Login
 from gui.dashboard import Dashboard
+from consultas.atencion import AtencionConsulta
 
 from empleados.registro import RegistroEmpleado
 from empleados.consultas import ConsultasEmpleado
@@ -25,6 +26,7 @@ from medicamentos.consultas import ConsultasMedicamento
 class AppSistema(
     Login,
     Dashboard,
+    AtencionConsulta,
     RegistroEmpleado,
     ConsultasEmpleado,
     RegistroMedico,
@@ -43,9 +45,9 @@ class AppSistema(
         super().__init__()
 
         self.title("Núcleo de Diagnóstico - Sistema de Gestión")
-        self.geometry("1050x450")
+        self.geometry("1150x650")
         self.config(bg=BG_COLOR)
-        self.minsize(950, 400)
+        self.minsize(1000, 500)
         self.resizable(True, True)
 
         self.rol_actual = None

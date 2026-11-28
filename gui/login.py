@@ -156,13 +156,13 @@ class Login:
             self.mostrar_dashboard()
             return
 
-        # Acceso de empleados
+        # Acceso numérico para empleados o médicos
         try:
-            id_empleado = int(usuario)
+            id_usuario = int(usuario)
         except ValueError:
             messagebox.showerror(
                 "Acceso denegado",
-                "El usuario debe ser un ID de empleado válido."
+                "El usuario debe ser un ID numérico válido."
             )
             return
 
@@ -177,31 +177,50 @@ class Login:
 
             cursor = conexion.cursor()
 
+            # 1. Buscar en public.empleado
             cursor.execute("""
                 SELECT id_empleado, nombre_comp
                 FROM public.empleado
                 WHERE id_empleado = %s
                 AND contrasena = %s;
-            """, (id_empleado, contrasena))
+            """, (id_usuario, contrasena))
 
             empleado = cursor.fetchone()
 
             if empleado:
-
                 self.rol_actual = "empleado"
-
                 self.empleado_actual = {
                     "id_empleado": empleado[0],
                     "nombre_comp": empleado[1]
                 }
-
                 self.mostrar_dashboard()
+                return
 
-            else:
-                messagebox.showerror(
-                    "Acceso denegado",
-                    "Usuario o contraseña incorrectos."
-                )
+            # 2. Si no está en empleado, buscar en public.medico
+            cursor.execute("""
+                SELECT id_medico, nombre_comp, especialidad
+                FROM public.medico
+                WHERE id_medico = %s
+                AND contrasena = %s;
+            """, (id_usuario, contrasena))
+
+            medico = cursor.fetchone()
+
+            if medico:
+                self.rol_actual = "medico"
+                self.empleado_actual = {
+                    "id_empleado": medico[0],
+                    "id_medico": medico[0],
+                    "nombre_comp": medico[1],
+                    "especialidad": medico[2]
+                }
+                self.mostrar_dashboard()
+                return
+
+            messagebox.showerror(
+                "Acceso denegado",
+                "Usuario o contraseña incorrectos."
+            )
 
         except Exception as error:
             detalle = formatear_error_pg(error)
