@@ -1,6 +1,6 @@
 from datetime import datetime, time
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
 from config.conexion import conectar_bd
 from citas.horarios import generar_horarios_para_fecha
@@ -1007,3 +1007,889 @@ class ConsultasCita:
         )
 
         cargar_tabla()
+
+
+    def mostrar_mis_citas(self):
+
+        # Verificar que exista una sesión de médico
+        if self.rol_actual != "medico" or not self.empleado_actual:
+            messagebox.showerror(
+                "Acceso no autorizado",
+                "Esta sección está disponible únicamente para médicos."
+            )
+            return
+
+        id_medico = self.empleado_actual.get("id_medico")
+
+        if id_medico is None:
+            messagebox.showerror(
+                "Error de sesión",
+                "No se encontró el identificador del médico."
+            )
+            return
+
+        # =====================================
+        # CONSULTAR SOLAMENTE LAS CITAS DEL MÉDICO
+        # =====================================
+
+        conexion = conectar_bd()
+
+        if conexion is None:
+            return
+
+        try:
+            with conexion.cursor() as cursor:
+                cursor.execute("""
+                    SELECT
+                        c.id_cita,
+                        p.id_paciente,
+                        p.nombre_comp,
+                        c.fecha,
+                        c.hora
+                    FROM public.cita AS c
+                    INNER JOIN public.paciente AS p
+                        ON c.id_paciente = p.id_paciente
+                    WHERE c.id_medico = %s
+                    ORDER BY c.fecha ASC, c.hora ASC;
+                """, (id_medico,))
+
+                citas = cursor.fetchall()
+
+        except Exception as error:
+            messagebox.showerror(
+                "Error",
+                f"No se pudieron consultar tus citas:\\n{error}"
+            )
+            return
+
+        finally:
+            conexion.close()
+
+        # =====================================
+        # CONSTRUIR INTERFAZ
+        # =====================================
+
+        self.limpiar_contenedor()
+        self.crear_barra_superior(self.main_container)
+
+        content = self.crear_area_desplazable(
+            padx=30,
+            pady=25
+        )
+
+        tk.Button(
+            content,
+            text="← Volver al menú principal",
+            font=("Segoe UI", 11, "bold"),
+            bg="#e2e8f0",
+            fg=TEXT_MAIN,
+            relief="flat",
+            cursor="hand2",
+            padx=14,
+            pady=10,
+            command=self.mostrar_dashboard
+        ).pack(anchor="w", pady=(0, 20))
+
+        tk.Label(
+            content,
+            text="Mis citas",
+            font=("Segoe UI", 26, "bold"),
+            bg=BG_COLOR,
+            fg=TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 5))
+
+        tk.Label(
+            content,
+            text="Aquí puedes consultar las citas que están asignadas a tu usuario.",
+            font=("Segoe UI", 12),
+            bg=BG_COLOR,
+            fg=TEXT_MUTED
+        ).pack(anchor="w", pady=(0, 25))
+
+        panel = tk.Frame(
+            content,
+            bg=CARD_BG,
+            padx=22,
+            pady=22,
+            highlightbackground=BORDER_COLOR,
+            highlightthickness=1
+        )
+        panel.pack(fill="both", expand=True)
+
+        encabezado = tk.Frame(panel, bg=CARD_BG)
+        encabezado.pack(fill="x", pady=(0, 15))
+
+        tk.Label(
+            encabezado,
+            text=f"Citas asignadas: {len(citas)}",
+            font=("Segoe UI", 12, "bold"),
+            bg=CARD_BG,
+            fg=TEXT_MAIN
+        ).pack(side="left")
+
+        tk.Button(
+            encabezado,
+            text="↻ Actualizar",
+            font=("Segoe UI", 11, "bold"),
+            bg=PRIMARY_COLOR,
+            fg="white",
+            relief="flat",
+            padx=14,
+            pady=8,
+            cursor="hand2",
+            command=self.mostrar_mis_citas
+        ).pack(side="right")
+
+        estilo = ttk.Style(self)
+        estilo.configure(
+            "MisCitas.Treeview",
+            font=("Segoe UI", 11),
+            rowheight=40,
+            background="white",
+            fieldbackground="white",
+            foreground=TEXT_MAIN
+        )
+        estilo.configure(
+            "MisCitas.Treeview.Heading",
+            font=("Segoe UI", 11, "bold"),
+            padding=10
+        )
+
+        marco_tabla = tk.Frame(panel, bg=CARD_BG)
+        marco_tabla.pack(fill="both", expand=True)
+
+        columnas = ("id_cita", "paciente", "fecha", "hora")
+        tabla = ttk.Treeview(
+            marco_tabla,
+            columns=columnas,
+            show="headings",
+            style="MisCitas.Treeview",
+            height=12
+        )
+
+        tabla.heading("id_cita", text="ID de cita")
+        tabla.heading("paciente", text="Paciente")
+        tabla.heading("fecha", text="Fecha")
+        tabla.heading("hora", text="Hora")
+
+        tabla.column("id_cita", width=110, minwidth=90, anchor="center")
+        tabla.column("paciente", width=360, minwidth=220, anchor="w")
+        tabla.column("fecha", width=140, minwidth=110, anchor="center")
+        tabla.column("hora", width=110, minwidth=90, anchor="center")
+
+        scrollbar_vertical = ttk.Scrollbar(
+            marco_tabla,
+            orient="vertical",
+            command=tabla.yview
+        )
+        tabla.configure(yscrollcommand=scrollbar_vertical.set)
+
+        tabla.pack(side="left", fill="both", expand=True)
+        scrollbar_vertical.pack(side="right", fill="y")
+
+        tabla.tag_configure("par", background="#ffffff")
+        tabla.tag_configure("impar", background="#f1f5f9")
+
+        for indice, cita in enumerate(citas):
+            id_cita, id_paciente, nombre_paciente, fecha, hora = cita
+
+            fecha_formato = fecha.strftime("%d/%m/%Y")
+            hora_formato = hora.strftime("%H:%M")
+            paciente = f"{nombre_paciente} (ID {id_paciente})"
+            etiqueta = "par" if indice % 2 == 0 else "impar"
+
+            tabla.insert(
+                "",
+                tk.END,
+                values=(
+                    id_cita,
+                    paciente,
+                    fecha_formato,
+                    hora_formato
+                ),
+                tags=(etiqueta,)
+            )
+
+        if not citas:
+            tk.Label(
+                panel,
+                text="Actualmente no tienes citas asignadas.",
+                font=("Segoe UI", 11),
+                bg=CARD_BG,
+                fg=TEXT_MUTED
+            ).pack(anchor="w", pady=(15, 0))
+
+    def mostrar_mis_pacientes(self):
+        """Muestra los datos de los pacientes que tienen citas con el médico actual."""
+
+        # =====================================
+        # VALIDAR SESIÓN DEL MÉDICO
+        # =====================================
+
+        if self.rol_actual != "medico" or not self.empleado_actual:
+            messagebox.showerror(
+                "Acceso no autorizado",
+                "Esta sección está disponible únicamente para médicos."
+            )
+            return
+
+        id_medico = self.empleado_actual.get("id_medico")
+
+        if id_medico is None:
+            messagebox.showerror(
+                "Error de sesión",
+                "No se encontró el identificador del médico."
+            )
+            return
+
+        # =====================================
+        # CONSULTAR SOLO PACIENTES CON CITA
+        # ASIGNADA AL MÉDICO ACTUAL
+        # =====================================
+
+        conexion = conectar_bd()
+
+        if conexion is None:
+            return
+
+        try:
+            with conexion.cursor() as cursor:
+                cursor.execute("""
+                    SELECT DISTINCT p.*
+                    FROM public.paciente AS p
+                    INNER JOIN public.cita AS c
+                        ON c.id_paciente = p.id_paciente
+                    WHERE c.id_medico = %s
+                    ORDER BY p.nombre_comp;
+                """, (id_medico,))
+
+                pacientes = cursor.fetchall()
+                columnas_bd = [descripcion[0] for descripcion in cursor.description]
+                mapa_pacientes = {int(p[0]): p for p in pacientes}
+
+        except Exception as error:
+            messagebox.showerror(
+                "Error",
+                f"No se pudo consultar la información de tus pacientes:\n{error}"
+            )
+            return
+
+        finally:
+            conexion.close()
+
+        # =====================================
+        # CONSTRUIR INTERFAZ
+        # =====================================
+
+        self.limpiar_contenedor()
+        self.crear_barra_superior(self.main_container)
+
+        content = self.crear_area_desplazable(
+            padx=30,
+            pady=25
+        )
+
+        tk.Button(
+            content,
+            text="← Volver al menú principal",
+            font=("Segoe UI", 11, "bold"),
+            bg="#e2e8f0",
+            fg=TEXT_MAIN,
+            relief="flat",
+            cursor="hand2",
+            padx=14,
+            pady=10,
+            command=self.mostrar_dashboard
+        ).pack(anchor="w", pady=(0, 20))
+
+        tk.Label(
+            content,
+            text="Mis pacientes",
+            font=("Segoe UI", 26, "bold"),
+            bg=BG_COLOR,
+            fg=TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 5))
+
+        tk.Label(
+            content,
+            text="Información de los pacientes que tienen al menos una cita asignada a tu usuario.",
+            font=("Segoe UI", 12),
+            bg=BG_COLOR,
+            fg=TEXT_MUTED
+        ).pack(anchor="w", pady=(0, 25))
+
+        panel = tk.Frame(
+            content,
+            bg=CARD_BG,
+            padx=22,
+            pady=22,
+            highlightbackground=BORDER_COLOR,
+            highlightthickness=1
+        )
+        panel.pack(fill="both", expand=True)
+
+        encabezado = tk.Frame(panel, bg=CARD_BG)
+        encabezado.pack(fill="x", pady=(0, 15))
+
+        tk.Label(
+            encabezado,
+            text=f"Pacientes asignados: {len(pacientes)}",
+            font=("Segoe UI", 12, "bold"),
+            bg=CARD_BG,
+            fg=TEXT_MAIN
+        ).pack(side="left")
+
+        tk.Button(
+            encabezado,
+            text="↻ Actualizar",
+            font=("Segoe UI", 11, "bold"),
+            bg=PRIMARY_COLOR,
+            fg="white",
+            relief="flat",
+            padx=14,
+            pady=8,
+            cursor="hand2",
+            command=self.mostrar_mis_pacientes
+        ).pack(side="right")
+
+        # Reservar el espacio de acciones antes de la tabla expandible.
+        # Así los botones permanecen visibles incluso cuando la tabla crece.
+        acciones = tk.Frame(panel, bg=CARD_BG)
+        acciones.pack(fill="x", pady=(0, 18))
+
+        estilo = ttk.Style(self)
+        estilo.configure(
+            "MisPacientes.Treeview",
+            font=("Segoe UI", 10),
+            rowheight=38,
+            background="white",
+            fieldbackground="white",
+            foreground=TEXT_MAIN
+        )
+        estilo.configure(
+            "MisPacientes.Treeview.Heading",
+            font=("Segoe UI", 10, "bold"),
+            padding=9
+        )
+
+        marco_tabla = tk.Frame(panel, bg=CARD_BG)
+        marco_tabla.pack(fill="both", expand=True)
+
+        # Los nombres de las columnas se obtienen de PostgreSQL para
+        # mostrar los campos reales de public.paciente sin asumir otros.
+        columnas = tuple(f"campo_{i}" for i in range(len(columnas_bd)))
+        tabla = ttk.Treeview(
+            marco_tabla,
+            columns=columnas,
+            show="headings",
+            style="MisPacientes.Treeview",
+            height=12
+        )
+
+        for identificador, nombre_bd in zip(columnas, columnas_bd):
+            encabezado_columna = nombre_bd.replace("_", " ").capitalize()
+            tabla.heading(identificador, text=encabezado_columna)
+            tabla.column(
+                identificador,
+                width=max(120, min(220, len(encabezado_columna) * 12)),
+                minwidth=100,
+                anchor="w"
+            )
+
+        scrollbar_vertical = ttk.Scrollbar(
+            marco_tabla,
+            orient="vertical",
+            command=tabla.yview
+        )
+        scrollbar_horizontal = ttk.Scrollbar(
+            marco_tabla,
+            orient="horizontal",
+            command=tabla.xview
+        )
+        tabla.configure(
+            yscrollcommand=scrollbar_vertical.set,
+            xscrollcommand=scrollbar_horizontal.set
+        )
+
+        tabla.grid(row=0, column=0, sticky="nsew")
+        scrollbar_vertical.grid(row=0, column=1, sticky="ns")
+        scrollbar_horizontal.grid(row=1, column=0, sticky="ew")
+
+        marco_tabla.grid_columnconfigure(0, weight=1)
+        marco_tabla.grid_rowconfigure(0, weight=1)
+
+        tabla.tag_configure("par", background="#ffffff")
+        tabla.tag_configure("impar", background="#f1f5f9")
+
+        for indice, paciente in enumerate(pacientes):
+            valores = []
+            for valor in paciente:
+                if hasattr(valor, "strftime"):
+                    valor = valor.strftime("%d/%m/%Y")
+                elif valor is None:
+                    valor = ""
+                valores.append(valor)
+
+            etiqueta = "par" if indice % 2 == 0 else "impar"
+            tabla.insert(
+                "",
+                tk.END,
+                values=tuple(valores),
+                tags=(etiqueta,)
+            )
+
+        if not pacientes:
+            tk.Label(
+                panel,
+                text="Actualmente no tienes pacientes con citas asignadas.",
+                font=("Segoe UI", 11),
+                bg=CARD_BG,
+                fg=TEXT_MUTED
+            ).pack(anchor="w", pady=(15, 0))
+
+        # Acciones disponibles después de seleccionar un paciente.
+        def paciente_seleccionado():
+            seleccion = tabla.selection()
+            if not seleccion:
+                return None
+            try:
+                pid = int(tabla.item(seleccion[0], "values")[0])
+                return mapa_pacientes.get(pid)
+            except (ValueError, TypeError, IndexError):
+                return None
+
+        def cambiar_estado_botones(event=None):
+            estado = "normal" if paciente_seleccionado() else "disabled"
+            btn_info.config(state=estado)
+            btn_consulta.config(state=estado)
+
+        def ver_info():
+            p = paciente_seleccionado()
+            if not p:
+                return
+            campos = (
+                "ID", "Nombre completo", "Dirección", "Teléfono",
+                "Fecha de nacimiento", "Sexo", "Edad", "Estatura"
+            )
+            modal = tk.Toplevel(self)
+            modal.title("Información del paciente")
+            modal.geometry("500x430")
+            modal.configure(bg=CARD_BG)
+            modal.transient(self)
+            modal.grab_set()
+            tk.Label(
+                modal, text="Información del paciente",
+                font=("Segoe UI", 17, "bold"), bg=CARD_BG, fg=TEXT_MAIN
+            ).pack(anchor="w", padx=22, pady=(20, 12))
+            cuerpo = tk.Frame(modal, bg=CARD_BG)
+            cuerpo.pack(fill="both", expand=True, padx=22)
+            for i, (campo, valor) in enumerate(zip(campos, p)):
+                if hasattr(valor, "strftime"):
+                    valor = valor.strftime("%d/%m/%Y")
+                if valor is None:
+                    valor = "No especificado"
+                tk.Label(
+                    cuerpo, text=f"{campo}:",
+                    font=("Segoe UI", 10, "bold"),
+                    bg=CARD_BG, fg=TEXT_MAIN
+                ).grid(row=i, column=0, sticky="w", pady=6)
+                tk.Label(
+                    cuerpo, text=str(valor), font=("Segoe UI", 10),
+                    bg=CARD_BG, fg=TEXT_MAIN, wraplength=300, justify="left"
+                ).grid(row=i, column=1, sticky="w", padx=12, pady=6)
+            tk.Button(
+                modal, text="Cerrar", command=modal.destroy,
+                bg="#e2e8f0", fg=TEXT_MAIN, relief="flat", padx=18, pady=8
+            ).pack(anchor="e", padx=22, pady=16)
+
+        def dar_consulta():
+            p = paciente_seleccionado()
+            if p:
+                self.abrir_formulario_consulta_medica(p[0])
+
+        btn_info = tk.Button(
+            acciones, text="Ver información", command=ver_info,
+            state="disabled", font=("Segoe UI", 10, "bold"),
+            bg="#e2e8f0", fg=TEXT_MAIN, relief="flat",
+            padx=16, pady=10, cursor="hand2"
+        )
+        btn_info.pack(side="left", padx=(0, 10))
+
+        btn_consulta = tk.Button(
+            acciones, text="Dar consulta médica", command=dar_consulta,
+            state="disabled", font=("Segoe UI", 10, "bold"),
+            bg="#0f766e", fg="white", relief="flat",
+            padx=16, pady=10, cursor="hand2"
+        )
+        btn_consulta.pack(side="left")
+        tabla.bind("<<TreeviewSelect>>", cambiar_estado_botones)
+
+
+    def abrir_formulario_consulta_medica(self, id_paciente):
+        """Abre el formulario para una cita del paciente y del médico en sesión."""
+        if self.rol_actual != "medico" or not self.empleado_actual:
+            messagebox.showerror("Acceso no autorizado", "Solo los médicos pueden registrar consultas.")
+            return
+
+        id_medico = self.empleado_actual.get("id_medico")
+        if id_medico is None:
+            messagebox.showerror("Error de sesión", "No se encontró el ID del médico.")
+            return
+
+        conn = conectar_bd()
+        if conn is None:
+            return
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT id_paciente, nombre_comp, direccion, telefono,
+                           fecha_nac, sexo, edad, estatura
+                    FROM public.paciente WHERE id_paciente = %s;
+                """, (id_paciente,))
+                paciente = cur.fetchone()
+
+                cur.execute("""
+                    SELECT id_medico, nombre_comp
+                    FROM public.medico WHERE id_medico = %s;
+                """, (id_medico,))
+                medico = cur.fetchone()
+
+                # Cada cita puede tener una sola consulta en esta implementación.
+                cur.execute("""
+                    SELECT c.id_cita, c.fecha, c.hora
+                    FROM public.cita c
+                    WHERE c.id_paciente = %s
+                      AND c.id_medico = %s
+                      AND NOT EXISTS (
+                          SELECT 1 FROM public.consulta co
+                          WHERE co.id_cita = c.id_cita
+                      )
+                    ORDER BY c.fecha DESC, c.hora DESC;
+                """, (id_paciente, id_medico))
+                citas = cur.fetchall()
+
+                cur.execute("""
+                    SELECT id_medicamento, nombre, presentacion,
+                           via_administracion, fecha_caducidad
+                    FROM public.medicamento
+                    WHERE fecha_caducidad >= CURRENT_DATE
+                    ORDER BY nombre;
+                """)
+                medicamentos = cur.fetchall()
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudieron cargar los datos:\n{e}")
+            return
+        finally:
+            conn.close()
+
+        if not paciente or not medico:
+            messagebox.showerror("Error", "No se encontró el paciente o el médico.")
+            return
+        if not citas:
+            messagebox.showwarning(
+                "No hay citas disponibles",
+                "El paciente no tiene citas sin consulta asignadas a tu usuario."
+            )
+            return
+        if not medicamentos:
+            messagebox.showwarning(
+                "Sin medicamentos vigentes",
+                "No hay medicamentos registrados con fecha de caducidad vigente."
+            )
+            return
+
+        ventana = tk.Toplevel(self)
+        ventana.title(f"Consulta médica - {paciente[1]}")
+        ventana.geometry("720x700")
+        ventana.minsize(650, 620)
+        ventana.configure(bg=BG_COLOR)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        marco = tk.Frame(ventana, bg=BG_COLOR, padx=26, pady=22)
+        marco.pack(fill="both", expand=True)
+
+        tk.Label(
+            marco, text="Registrar consulta médica",
+            font=("Segoe UI", 20, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 6))
+        tk.Label(
+            marco, text=f"Paciente: {paciente[1]} (ID {paciente[0]})",
+            font=("Segoe UI", 11, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
+        ).pack(anchor="w")
+        tk.Label(
+            marco, text=f"Médico: {medico[1]}",
+            font=("Segoe UI", 10), bg=BG_COLOR, fg=TEXT_MUTED
+        ).pack(anchor="w", pady=(2, 15))
+
+        tk.Label(
+            marco, text="Cita que se atenderá",
+            font=("Segoe UI", 10, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
+        ).pack(anchor="w")
+        opciones_citas = [
+            f"Cita #{c[0]} | {c[1].strftime('%d/%m/%Y')} | {c[2].strftime('%H:%M')}"
+            for c in citas
+        ]
+        combo_cita = ttk.Combobox(
+            marco, values=opciones_citas, state="readonly", font=("Segoe UI", 10)
+        )
+        combo_cita.pack(fill="x", pady=(4, 14))
+        combo_cita.current(0)
+
+        tk.Label(
+            marco, text="Diagnóstico y notas médicas",
+            font=("Segoe UI", 10, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
+        ).pack(anchor="w")
+        tk.Label(
+            marco, text="Escribe las notas en texto libre; puedes utilizar varios párrafos.",
+            font=("Segoe UI", 9), bg=BG_COLOR, fg=TEXT_MUTED
+        ).pack(anchor="w", pady=(2, 5))
+
+        area = tk.Frame(marco, bg=CARD_BG)
+        area.pack(fill="both", expand=True, pady=(0, 14))
+        txt = tk.Text(
+            area, height=10, wrap="word", font=("Segoe UI", 10),
+            relief="flat", padx=10, pady=10, undo=True
+        )
+        scroll = ttk.Scrollbar(area, orient="vertical", command=txt.yview)
+        txt.configure(yscrollcommand=scroll.set)
+        txt.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+
+        tk.Label(
+            marco, text="Medicamento registrado",
+            font=("Segoe UI", 10, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
+        ).pack(anchor="w")
+        opciones_med = [
+            f"{m[1]} | {m[2]} | {m[3]} | ID {m[0]}" for m in medicamentos
+        ]
+        combo_med = ttk.Combobox(
+            marco, values=opciones_med, state="readonly", font=("Segoe UI", 10)
+        )
+        combo_med.pack(fill="x", pady=(4, 3))
+        combo_med.current(0)
+
+        detalle_med = tk.Label(
+            marco, text="", font=("Segoe UI", 9),
+            bg=BG_COLOR, fg=TEXT_MUTED
+        )
+        detalle_med.pack(anchor="w", pady=(0, 12))
+
+        def refrescar_detalle(event=None):
+            i = combo_med.current()
+            if i >= 0:
+                m = medicamentos[i]
+                detalle_med.config(
+                    text=f"Presentación: {m[2]} | Vía: {m[3]} | Caducidad: {m[4].strftime('%d/%m/%Y')}"
+                )
+        combo_med.bind("<<ComboboxSelected>>", refrescar_detalle)
+        refrescar_detalle()
+
+        def terminar():
+            diagnostico = txt.get("1.0", "end-1c").strip()
+            if not diagnostico:
+                messagebox.showwarning(
+                    "Falta el diagnóstico", "Escribe el diagnóstico o las notas.",
+                    parent=ventana
+                )
+                txt.focus_set()
+                return
+
+            ic = combo_cita.current()
+            im = combo_med.current()
+            if ic < 0 or im < 0:
+                messagebox.showwarning(
+                    "Datos incompletos", "Selecciona la cita y el medicamento.",
+                    parent=ventana
+                )
+                return
+
+            cita = citas[ic]
+            medicamento = medicamentos[im]
+            ruta_pdf = filedialog.asksaveasfilename(
+                parent=ventana, title="Guardar receta médica",
+                defaultextension=".pdf",
+                initialfile=f"receta_paciente_{id_paciente}_cita_{cita[0]}.pdf",
+                filetypes=[("Archivo PDF", "*.pdf")]
+            )
+            if not ruta_pdf:
+                return
+
+            conn_save = conectar_bd()
+            if conn_save is None:
+                return
+
+            id_consulta = None
+            try:
+                conn_save.autocommit = False
+                with conn_save.cursor() as cur:
+                    # La tabla no define DEFAULT para id_consulta.
+                    # El bloqueo evita que dos médicos obtengan el mismo MAX+1.
+                    cur.execute("""
+                        LOCK TABLE public.consulta IN SHARE ROW EXCLUSIVE MODE;
+                    """)
+                    cur.execute("SELECT COALESCE(MAX(id_consulta), 0) + 1 FROM public.consulta;")
+                    id_consulta = cur.fetchone()[0]
+
+                    cur.execute("""
+                        SELECT 1 FROM public.cita
+                        WHERE id_cita = %s AND id_paciente = %s AND id_medico = %s
+                        FOR UPDATE;
+                    """, (cita[0], id_paciente, id_medico))
+                    if cur.fetchone() is None:
+                        raise ValueError("La cita ya no pertenece a este paciente y médico.")
+
+                    cur.execute("SELECT 1 FROM public.consulta WHERE id_cita = %s;", (cita[0],))
+                    if cur.fetchone():
+                        raise ValueError("La cita ya cuenta con una consulta registrada.")
+
+                    cur.execute("""
+                        SELECT 1 FROM public.medicamento
+                        WHERE id_medicamento = %s AND fecha_caducidad >= CURRENT_DATE;
+                    """, (medicamento[0],))
+                    if cur.fetchone() is None:
+                        raise ValueError("El medicamento ya no está vigente o no existe.")
+
+                    cur.execute("""
+                        INSERT INTO public.consulta
+                            (id_consulta, id_cita, diagnostico, id_medicamento)
+                        VALUES (%s, %s, %s, %s);
+                    """, (id_consulta, cita[0], diagnostico, medicamento[0]))
+                conn_save.commit()
+            except Exception as e:
+                conn_save.rollback()
+                messagebox.showerror(
+                    "Error al registrar", f"No se guardó la consulta:\n\n{e}",
+                    parent=ventana
+                )
+                return
+            finally:
+                conn_save.close()
+
+            try:
+                self.generar_pdf_receta(
+                    ruta_pdf, id_consulta, cita[0], paciente, medico,
+                    diagnostico, medicamento
+                )
+            except Exception as e:
+                messagebox.showerror(
+                    "PDF no generado",
+                    "La consulta sí se guardó en PostgreSQL, pero falló la creación del PDF.\n\n"
+                    f"{e}\n\nInstala reportlab con: pip install reportlab",
+                    parent=ventana
+                )
+                ventana.destroy()
+                self.mostrar_mis_pacientes()
+                return
+
+            messagebox.showinfo(
+                "Consulta terminada",
+                f"Consulta #{id_consulta} guardada correctamente.\n\nReceta PDF:\n{ruta_pdf}",
+                parent=ventana
+            )
+            ventana.destroy()
+            self.mostrar_mis_pacientes()
+
+        botones = tk.Frame(marco, bg=BG_COLOR)
+        botones.pack(fill="x", pady=(8, 0))
+        tk.Button(
+            botones, text="Cancelar", command=ventana.destroy,
+            font=("Segoe UI", 10, "bold"), bg="#e2e8f0",
+            fg=TEXT_MAIN, relief="flat", padx=16, pady=9
+        ).pack(side="right", padx=(8, 0))
+        tk.Button(
+            botones, text="Terminar consulta y generar receta",
+            command=terminar, font=("Segoe UI", 10, "bold"),
+            bg="#0f766e", fg="white", relief="flat", padx=16, pady=9
+        ).pack(side="right")
+
+    def generar_pdf_receta(
+        self, ruta_pdf, id_consulta, id_cita,
+        paciente, medico, diagnostico, medicamento
+    ):
+        """Genera una receta PDF a partir de los datos de PostgreSQL."""
+        from xml.sax.saxutils import escape
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER
+        from reportlab.lib.pagesizes import letter
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+        def fecha(valor):
+            return valor.strftime("%d/%m/%Y") if valor else "No especificada"
+
+        estilos = getSampleStyleSheet()
+        titulo = ParagraphStyle(
+            "TituloReceta", parent=estilos["Title"], alignment=TA_CENTER,
+            fontSize=17, textColor=colors.HexColor("#123047"), spaceAfter=5
+        )
+        subtitulo = ParagraphStyle(
+            "SubtituloReceta", parent=estilos["Normal"], alignment=TA_CENTER,
+            fontSize=9, textColor=colors.HexColor("#526273"), spaceAfter=12
+        )
+        seccion = ParagraphStyle(
+            "SeccionReceta", parent=estilos["Heading2"], fontSize=11,
+            textColor=colors.HexColor("#123047"), spaceBefore=10, spaceAfter=6
+        )
+        normal = ParagraphStyle(
+            "TextoReceta", parent=estilos["BodyText"], fontSize=9, leading=13
+        )
+
+        doc = SimpleDocTemplate(
+            ruta_pdf, pagesize=letter,
+            rightMargin=20*mm, leftMargin=20*mm,
+            topMargin=18*mm, bottomMargin=18*mm,
+            title=f"Receta médica - Consulta {id_consulta}",
+            author=str(medico[1])
+        )
+        story = [
+            Paragraph("NÚCLEO DE DIAGNÓSTICO", titulo),
+            Paragraph("RECETA / REGISTRO DE CONSULTA MÉDICA", subtitulo),
+            Paragraph(f"<b>Consulta:</b> {id_consulta} &nbsp;&nbsp; <b>Cita:</b> {id_cita}", normal),
+            Paragraph("MÉDICO RESPONSABLE", seccion)
+        ]
+
+        def tabla_datos(filas):
+            t = Table(filas, colWidths=[45*mm, 115*mm])
+            t.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#edf2f7")),
+                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                ("FONTNAME", (1, 0), (1, -1), "Helvetica"),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("PADDING", (0, 0), (-1, -1), 7)
+            ]))
+            return t
+
+        story.append(tabla_datos([
+            ["Nombre del médico", str(medico[1])],
+            ["ID del médico", str(medico[0])]
+        ]))
+        story.append(Paragraph("DATOS DEL PACIENTE", seccion))
+        story.append(tabla_datos([
+            ["Nombre completo", str(paciente[1])],
+            ["ID del paciente", str(paciente[0])],
+            ["Dirección", str(paciente[2] or "No especificada")],
+            ["Teléfono", str(paciente[3] or "No especificado")],
+            ["Fecha de nacimiento", fecha(paciente[4])],
+            ["Sexo", str(paciente[5])],
+            ["Edad", str(paciente[6])],
+            ["Estatura", str(paciente[7]) if paciente[7] is not None else "No especificada"]
+        ]))
+        story.append(Paragraph("DIAGNÓSTICO Y NOTAS MÉDICAS", seccion))
+        story.append(Paragraph(escape(diagnostico).replace("\n", "<br/>"), normal))
+        story.append(Paragraph("MEDICAMENTO", seccion))
+        story.append(tabla_datos([
+            ["Nombre", str(medicamento[1])],
+            ["Presentación", str(medicamento[2])],
+            ["Vía de administración", str(medicamento[3])],
+            ["Caducidad", fecha(medicamento[4])]
+        ]))
+        story.extend([
+            Spacer(1, 15*mm),
+            Paragraph("Documento generado por el sistema Núcleo de Diagnóstico.", subtitulo)
+        ])
+        doc.build(story)
+

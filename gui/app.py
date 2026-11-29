@@ -2,7 +2,6 @@ import os
 import tkinter as tk
 from PIL import Image, ImageTk
 
-from consultas.atencion import AtencionConsulta
 from gui.estilos import BG_COLOR
 from gui.login import Login
 from gui.dashboard import Dashboard
@@ -35,7 +34,6 @@ class AppSistema(
     ConsultasCita,
     ConsultasMedicamento,
     RegistroMedicamento,
-    AtencionConsulta,
     tk.Tk
 ):
 
