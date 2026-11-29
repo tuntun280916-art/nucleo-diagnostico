@@ -38,7 +38,7 @@ class AppSistema(
         super().__init__()
 
         self.title("Núcleo de Diagnóstico - Sistema de Gestión")
-        self.geometry("1050x450")
+        self.geometry("1920x1080")
         self.config(bg=BG_COLOR)
         self.minsize(950, 400)
         self.resizable(True, True)
