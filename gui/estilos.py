@@ -1,3 +1,11 @@
+#EQUIPO 3:
+#INTEGRANTES:
+#-HERNANDEZ HERNANDEZ SANTIAGO LEONEL
+#-Hernández Muñoz Diego
+#-Lopez Guerrero Diego Alonso
+#-Luna Reyes Omar
+#CALENDARIO: 2026B
+#SECCION:DO2
 BG_COLOR = "#f1f5f9"
 CARD_BG = "#ffffff"
 PRIMARY_COLOR = "#0284c7"
