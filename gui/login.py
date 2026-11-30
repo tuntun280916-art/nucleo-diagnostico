@@ -1,3 +1,4 @@
+
 import tkinter as tk
 from tkinter import messagebox
 
@@ -118,6 +119,10 @@ class Login:
 
         self.entry_usuario.focus_set()
 
+    # =====================================
+    # VALIDACIÓN DE INICIO DE SESIÓN
+    # =====================================
+
     def validar_login(self):
 
         usuario = self.entry_usuario.get().strip()
@@ -130,7 +135,10 @@ class Login:
             )
             return
 
-        # Acceso de administrador
+        # =====================================
+        # ACCESO DE ADMINISTRADOR
+        # =====================================
+
         if usuario == "admin" and contrasena == "1234":
 
             self.rol_actual = "admin"
@@ -139,13 +147,17 @@ class Login:
             self.mostrar_dashboard()
             return
 
-        # Acceso de empleados
+        # =====================================
+        # VALIDAR ID NUMÉRICO
+        # =====================================
+
         try:
-            id_empleado = int(usuario)
+            id_usuario = int(usuario)
+
         except ValueError:
             messagebox.showerror(
                 "Acceso denegado",
-                "El usuario debe ser un ID de empleado válido."
+                "El usuario debe ser un ID válido."
             )
             return
 
@@ -160,12 +172,16 @@ class Login:
 
             cursor = conexion.cursor()
 
+            # =====================================
+            # ACCESO DE EMPLEADOS
+            # =====================================
+
             cursor.execute("""
                 SELECT id_empleado, nombre_comp
                 FROM public.empleado
                 WHERE id_empleado = %s
                 AND contrasena = %s;
-            """, (id_empleado, contrasena))
+            """, (id_usuario, contrasena))
 
             empleado = cursor.fetchone()
 
@@ -179,12 +195,41 @@ class Login:
                 }
 
                 self.mostrar_dashboard()
+                return
 
-            else:
-                messagebox.showerror(
-                    "Acceso denegado",
-                    "Usuario o contraseña incorrectos."
-                )
+            # =====================================
+            # ACCESO DE MÉDICOS
+            # =====================================
+
+            cursor.execute("""
+                SELECT id_medico, nombre_comp
+                FROM public.medico
+                WHERE id_medico = %s
+                AND contrasena = %s;
+            """, (id_usuario, contrasena))
+
+            medico = cursor.fetchone()
+
+            if medico:
+
+                self.rol_actual = "medico"
+
+                self.empleado_actual = {
+                    "id_medico": medico[0],
+                    "nombre_comp": medico[1]
+                }
+
+                self.mostrar_dashboard()
+                return
+
+            # =====================================
+            # CREDENCIALES INCORRECTAS
+            # =====================================
+
+            messagebox.showerror(
+                "Acceso denegado",
+                "Usuario o contraseña incorrectos."
+            )
 
         except Exception as error:
             messagebox.showerror(
