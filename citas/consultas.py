@@ -1,3 +1,11 @@
+#EQUIPO 3:
+#INTEGRANTES:
+#-HERNANDEZ HERNANDEZ SANTIAGO LEONEL
+#-Hernández Muñoz Diego
+#-Lopez Guerrero Diego Alonso
+#-Luna Reyes Omar
+#CALENDARIO: 2026B
+#SECCION:DO2
 from datetime import datetime, time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
