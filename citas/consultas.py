@@ -1255,17 +1255,32 @@ class ConsultasCita:
         try:
             with conexion.cursor() as cursor:
                 cursor.execute("""
-                    SELECT DISTINCT p.*
+                    SELECT DISTINCT
+                        p.*,
+                        EXISTS (
+                            SELECT 1
+                            FROM public.cita AS cita
+                            INNER JOIN public.consulta AS consulta
+                                ON consulta.id_cita = cita.id_cita
+                            WHERE cita.id_paciente = p.id_paciente
+                              AND cita.id_medico = %s
+                        ) AS atendido
                     FROM public.paciente AS p
                     INNER JOIN public.cita AS c
                         ON c.id_paciente = p.id_paciente
                     WHERE c.id_medico = %s
                     ORDER BY p.nombre_comp;
-                """, (id_medico,))
+                """, (id_medico, id_medico))
 
                 pacientes = cursor.fetchall()
-                columnas_bd = [descripcion[0] for descripcion in cursor.description]
-                mapa_pacientes = {int(p[0]): p for p in pacientes}
+                columnas_bd = [
+                    descripcion[0]
+                    for descripcion in cursor.description
+                ][:-1]
+                mapa_pacientes = {
+                    int(paciente[0]): paciente[:-1]
+                    for paciente in pacientes
+                }
 
         except Exception as error:
             messagebox.showerror(
@@ -1418,19 +1433,43 @@ class ConsultasCita:
         marco_tabla.grid_columnconfigure(0, weight=1)
         marco_tabla.grid_rowconfigure(0, weight=1)
 
-        tabla.tag_configure("par", background="#ffffff")
-        tabla.tag_configure("impar", background="#f1f5f9")
+        tabla.tag_configure(
+            "par",
+            background="#ffffff",
+            foreground=TEXT_MAIN
+        )
+
+        tabla.tag_configure(
+            "impar",
+            background="#f1f5f9",
+            foreground=TEXT_MAIN
+        )
+
+        tabla.tag_configure(
+            "atendido",
+            background="#dcfce7",
+            foreground="#166534"
+        )
 
         for indice, paciente in enumerate(pacientes):
+
+            # La última columna indica si ya existe una consulta.
+            atendido = bool(paciente[-1])
+            datos_paciente = paciente[:-1]
+
             valores = []
-            for valor in paciente:
+            for valor in datos_paciente:
                 if hasattr(valor, "strftime"):
                     valor = valor.strftime("%d/%m/%Y")
                 elif valor is None:
                     valor = ""
                 valores.append(valor)
 
-            etiqueta = "par" if indice % 2 == 0 else "impar"
+            if atendido:
+                etiqueta = "atendido"
+            else:
+                etiqueta = "par" if indice % 2 == 0 else "impar"
+
             tabla.insert(
                 "",
                 tk.END,
@@ -1600,8 +1639,8 @@ class ConsultasCita:
 
         ventana = tk.Toplevel(self)
         ventana.title(f"Consulta médica - {paciente[1]}")
-        ventana.geometry("720x700")
-        ventana.minsize(650, 620)
+        ventana.geometry("760x780")
+        ventana.minsize(680, 700)
         ventana.configure(bg=BG_COLOR)
         ventana.transient(self)
         ventana.grab_set()
@@ -1657,33 +1696,60 @@ class ConsultasCita:
         scroll.pack(side="right", fill="y")
 
         tk.Label(
-            marco, text="Medicamento registrado",
+            marco, text="Medicamentos para la receta (puedes elegir varios)",
             font=("Segoe UI", 10, "bold"), bg=BG_COLOR, fg=TEXT_MAIN
         ).pack(anchor="w")
+        tk.Label(
+            marco,
+            text="Mantén presionada la tecla Ctrl para elegir varios; usa Shift para seleccionar un rango.",
+            font=("Segoe UI", 9), bg=BG_COLOR, fg=TEXT_MUTED
+        ).pack(anchor="w", pady=(2, 5))
+
         opciones_med = [
             f"{m[1]} | {m[2]} | {m[3]} | ID {m[0]}" for m in medicamentos
         ]
-        combo_med = ttk.Combobox(
-            marco, values=opciones_med, state="readonly", font=("Segoe UI", 10)
+        marco_lista = tk.Frame(marco, bg=BG_COLOR)
+        marco_lista.pack(fill="x", pady=(0, 4))
+        lista_med = tk.Listbox(
+            marco_lista, selectmode=tk.EXTENDED, exportselection=False,
+            height=min(6, max(3, len(opciones_med))),
+            font=("Segoe UI", 10), relief="flat",
+            bg="white", fg=TEXT_MAIN,
+            selectbackground=PRIMARY_COLOR, selectforeground="white",
+            activestyle="none", bd=1, highlightthickness=1,
+            highlightbackground=BORDER_COLOR
         )
-        combo_med.pack(fill="x", pady=(4, 3))
-        combo_med.current(0)
+        scroll_med = ttk.Scrollbar(
+            marco_lista, orient="vertical", command=lista_med.yview
+        )
+        lista_med.configure(yscrollcommand=scroll_med.set)
+        lista_med.pack(side="left", fill="x", expand=True)
+        scroll_med.pack(side="right", fill="y")
+        for opcion in opciones_med:
+            lista_med.insert(tk.END, opcion)
 
         detalle_med = tk.Label(
-            marco, text="", font=("Segoe UI", 9),
-            bg=BG_COLOR, fg=TEXT_MUTED
+            marco, text="Selecciona uno o varios medicamentos para ver sus detalles.",
+            font=("Segoe UI", 9), bg=BG_COLOR, fg=TEXT_MUTED,
+            justify="left", wraplength=680
         )
-        detalle_med.pack(anchor="w", pady=(0, 12))
+        detalle_med.pack(anchor="w", pady=(0, 8))
 
         def refrescar_detalle(event=None):
-            i = combo_med.current()
-            if i >= 0:
+            indices = lista_med.curselection()
+            if not indices:
+                detalle_med.config(text="No hay medicamentos seleccionados.")
+                return
+            lineas = []
+            for i in indices:
                 m = medicamentos[i]
-                detalle_med.config(
-                    text=f"Presentación: {m[2]} | Vía: {m[3]} | Caducidad: {m[4].strftime('%d/%m/%Y')}"
+                lineas.append(
+                    f"{m[1]} — Presentación: {m[2]} | Vía: {m[3]} | "
+                    f"Caducidad: {m[4].strftime('%d/%m/%Y')}"
                 )
-        combo_med.bind("<<ComboboxSelected>>", refrescar_detalle)
-        refrescar_detalle()
+            detalle_med.config(text="\n".join(lineas))
+
+        lista_med.bind("<<ListboxSelect>>", refrescar_detalle)
 
         def terminar():
             diagnostico = txt.get("1.0", "end-1c").strip()
@@ -1696,16 +1762,17 @@ class ConsultasCita:
                 return
 
             ic = combo_cita.current()
-            im = combo_med.current()
-            if ic < 0 or im < 0:
+            indices_med = lista_med.curselection()
+            if ic < 0 or not indices_med:
                 messagebox.showwarning(
-                    "Datos incompletos", "Selecciona la cita y el medicamento.",
+                    "Datos incompletos",
+                    "Selecciona la cita y al menos un medicamento.",
                     parent=ventana
                 )
                 return
 
             cita = citas[ic]
-            medicamento = medicamentos[im]
+            medicamentos_seleccionados = [medicamentos[i] for i in indices_med]
             ruta_pdf = filedialog.asksaveasfilename(
                 parent=ventana, title="Guardar receta médica",
                 defaultextension=".pdf",
@@ -1743,18 +1810,56 @@ class ConsultasCita:
                     if cur.fetchone():
                         raise ValueError("La cita ya cuenta con una consulta registrada.")
 
+                    # Se conserva id_medicamento en consulta por compatibilidad
+                    # con el esquema anterior; almacena el primer medicamento.
+                    # La tabla intermedia guarda todos los medicamentos elegidos.
                     cur.execute("""
-                        SELECT 1 FROM public.medicamento
-                        WHERE id_medicamento = %s AND fecha_caducidad >= CURRENT_DATE;
-                    """, (medicamento[0],))
-                    if cur.fetchone() is None:
-                        raise ValueError("El medicamento ya no está vigente o no existe.")
+                        CREATE TABLE IF NOT EXISTS public.consulta_medicamento (
+                            id_consulta INTEGER NOT NULL
+                                REFERENCES public.consulta(id_consulta) ON DELETE CASCADE,
+                            id_medicamento INTEGER NOT NULL
+                                REFERENCES public.medicamento(id_medicamento),
+                            PRIMARY KEY (id_consulta, id_medicamento)
+                        );
+                    """)
+
+                    cur.execute("""
+                        INSERT INTO public.consulta_medicamento
+                            (id_consulta, id_medicamento)
+                        SELECT co.id_consulta, co.id_medicamento
+                        FROM public.consulta AS co
+                        ON CONFLICT (id_consulta, id_medicamento) DO NOTHING;
+                    """)
+
+                    for medicamento in medicamentos_seleccionados:
+                        cur.execute("""
+                            SELECT 1 FROM public.medicamento
+                            WHERE id_medicamento = %s
+                              AND fecha_caducidad >= CURRENT_DATE;
+                        """, (medicamento[0],))
+                        if cur.fetchone() is None:
+                            raise ValueError(
+                                f"El medicamento '{medicamento[1]}' ya no está vigente o no existe."
+                            )
 
                     cur.execute("""
                         INSERT INTO public.consulta
                             (id_consulta, id_cita, diagnostico, id_medicamento)
                         VALUES (%s, %s, %s, %s);
-                    """, (id_consulta, cita[0], diagnostico, medicamento[0]))
+                    """, (
+                        id_consulta, cita[0], diagnostico,
+                        medicamentos_seleccionados[0][0]
+                    ))
+
+                    cur.executemany("""
+                        INSERT INTO public.consulta_medicamento
+                            (id_consulta, id_medicamento)
+                        VALUES (%s, %s)
+                        ON CONFLICT (id_consulta, id_medicamento) DO NOTHING;
+                    """, [
+                        (id_consulta, medicamento[0])
+                        for medicamento in medicamentos_seleccionados
+                    ])
                 conn_save.commit()
             except Exception as e:
                 conn_save.rollback()
@@ -1769,7 +1874,7 @@ class ConsultasCita:
             try:
                 self.generar_pdf_receta(
                     ruta_pdf, id_consulta, cita[0], paciente, medico,
-                    diagnostico, medicamento
+                    diagnostico, medicamentos_seleccionados
                 )
             except Exception as e:
                 messagebox.showerror(
@@ -1805,7 +1910,7 @@ class ConsultasCita:
 
     def generar_pdf_receta(
         self, ruta_pdf, id_consulta, id_cita,
-        paciente, medico, diagnostico, medicamento
+        paciente, medico, diagnostico, medicamentos
     ):
         """Genera una receta PDF a partir de los datos de PostgreSQL."""
         from xml.sax.saxutils import escape
@@ -1880,13 +1985,30 @@ class ConsultasCita:
         ]))
         story.append(Paragraph("DIAGNÓSTICO Y NOTAS MÉDICAS", seccion))
         story.append(Paragraph(escape(diagnostico).replace("\n", "<br/>"), normal))
-        story.append(Paragraph("MEDICAMENTO", seccion))
-        story.append(tabla_datos([
-            ["Nombre", str(medicamento[1])],
-            ["Presentación", str(medicamento[2])],
-            ["Vía de administración", str(medicamento[3])],
-            ["Caducidad", fecha(medicamento[4])]
+        story.append(Paragraph("MEDICAMENTOS REGISTRADOS", seccion))
+        filas_medicamentos = [[
+            "Nombre", "Presentación", "Vía de administración", "Caducidad"
+        ]]
+        for medicamento in medicamentos:
+            filas_medicamentos.append([
+                str(medicamento[1]), str(medicamento[2]),
+                str(medicamento[3]), fecha(medicamento[4])
+            ])
+        tabla_medicamentos = Table(
+            filas_medicamentos,
+            colWidths=[48*mm, 48*mm, 48*mm, 25*mm],
+            repeatRows=1
+        )
+        tabla_medicamentos.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#edf2f7")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 6)
         ]))
+        story.append(tabla_medicamentos)
         story.extend([
             Spacer(1, 15*mm),
             Paragraph("Documento generado por el sistema Núcleo de Diagnóstico.", subtitulo)

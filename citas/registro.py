@@ -1,4 +1,3 @@
-
 import tkinter as tk
 from tkinter import messagebox
 from datetime import date, time
@@ -525,18 +524,66 @@ class RegistroCita:
         )
 
         # =========================================
-        # LEYENDA DE COLORES
+        # DISTRIBUCIÓN DE HORARIOS Y LEYENDAS
         # =========================================
 
-        leyenda = tk.Frame(
+        distribucion_agenda = tk.Frame(
             derecha,
             bg=CARD_BG
         )
 
-        leyenda.pack(
-            anchor="w",
-            pady=(0, 15)
+        distribucion_agenda.pack(
+            anchor="nw",
+            fill="x"
         )
+
+        # Columna izquierda: horarios de atención
+        columna_horarios = tk.Frame(
+            distribucion_agenda,
+            bg=CARD_BG
+        )
+
+        columna_horarios.pack(
+            side="left",
+            anchor="nw"
+        )
+
+        tk.Label(
+            columna_horarios,
+            text="Horarios de atención",
+            font=("Segoe UI", 14, "bold"),
+            bg=CARD_BG,
+            fg=TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 10))
+
+        frame_horarios = tk.Frame(
+            columna_horarios,
+            bg=CARD_BG
+        )
+
+        frame_horarios.pack(anchor="w")
+
+        # Columna derecha: leyendas e información de disponibilidad
+        columna_leyendas = tk.Frame(
+            distribucion_agenda,
+            bg=CARD_BG
+        )
+
+        columna_leyendas.pack(
+            side="left",
+            anchor="nw",
+            fill="both",
+            expand=True,
+            padx=(28, 0)
+        )
+
+        tk.Label(
+            columna_leyendas,
+            text="Simbología de disponibilidad",
+            font=("Segoe UI", 14, "bold"),
+            bg=CARD_BG,
+            fg=TEXT_MAIN
+        ).pack(anchor="w", pady=(0, 10))
 
         colores = [
             ("Disponible", "#16a34a"),
@@ -546,50 +593,57 @@ class RegistroCita:
 
         for texto, color in colores:
 
+            fila_leyenda = tk.Frame(
+                columna_leyendas,
+                bg=CARD_BG
+            )
+
+            fila_leyenda.pack(
+                anchor="w",
+                fill="x",
+                pady=2
+            )
+
             tk.Label(
-                leyenda,
+                fila_leyenda,
                 text="●",
                 font=("Segoe UI", 15),
                 bg=CARD_BG,
                 fg=color
-            ).pack(side="left", padx=(0, 4))
+            ).pack(side="left", padx=(0, 8))
 
             tk.Label(
-                leyenda,
+                fila_leyenda,
                 text=texto,
                 font=("Segoe UI", 10),
                 bg=CARD_BG,
                 fg=TEXT_MAIN
-            ).pack(side="left", padx=(0, 12))
+            ).pack(side="left")
 
-        tk.Label(
-            derecha,
-            text="Horarios de atención",
-            font=("Segoe UI", 14, "bold"),
-            bg=CARD_BG,
-            fg=TEXT_MAIN
-        ).pack(anchor="w", pady=(0, 10))
-
-        frame_horarios = tk.Frame(
-            derecha,
-            bg=CARD_BG
+        # Separador entre la leyenda y los mensajes dinámicos
+        tk.Frame(
+            columna_leyendas,
+            bg=BORDER_COLOR,
+            height=1
+        ).pack(
+            fill="x",
+            pady=(14, 12)
         )
 
-        frame_horarios.pack(anchor="w")
-
         lbl_estado_agenda = tk.Label(
-            derecha,
+            columna_leyendas,
             text="",
             font=("Segoe UI", 10),
             bg=CARD_BG,
             fg=TEXT_MUTED,
-            wraplength=400,
-            justify="left"
+            wraplength=280,
+            justify="left",
+            anchor="nw"
         )
 
         lbl_estado_agenda.pack(
-            anchor="w",
-            pady=(15, 0)
+            anchor="nw",
+            fill="x"
         )
 
         # =========================================
@@ -846,9 +900,9 @@ class RegistroCita:
                 boton = tk.Button(
                     frame_horarios,
                     text=hora,
-                    font=("Segoe UI", 12, "bold"),
+                    font=("Segoe UI", 11, "bold"),
                     width=7,
-                    height=2,
+                    height=1,
                     relief="flat",
                     bd=0,
 
@@ -882,8 +936,8 @@ class RegistroCita:
                 boton.grid(
                     row=indice // 4,
                     column=indice % 4,
-                    padx=5,
-                    pady=5,
+                    padx=4,
+                    pady=3,
                     sticky="ew"
                 )
 
